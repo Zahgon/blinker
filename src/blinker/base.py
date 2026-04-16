@@ -47,7 +47,7 @@ class Signal:
 
         .. versionadded:: 1.2
         """
-        return Signal(doc="Emitted after a receiver connects.")
+        pass
 
     @cached_property
     def receiver_disconnected(self) -> Signal:
@@ -68,7 +68,7 @@ class Signal:
 
         .. versionadded:: 1.2
         """
-        return Signal(doc="Emitted after a receiver disconnects.")
+        pass
 
     def __init__(self, doc: str | None = None) -> None:
         if doc:
@@ -104,39 +104,7 @@ class Signal:
             connecting a receiver defined within a function, set to ``False``,
             otherwise it will be disconnected when the function scope ends.
         """
-        receiver_id = make_id(receiver)
-        sender_id = ANY_ID if sender is ANY else make_id(sender)
-
-        if weak:
-            self.receivers[receiver_id] = make_ref(
-                receiver, self._make_cleanup_receiver(receiver_id)
-            )
-        else:
-            self.receivers[receiver_id] = receiver
-
-        self._by_sender[sender_id].add(receiver_id)
-        self._by_receiver[receiver_id].add(sender_id)
-
-        if sender is not ANY and sender_id not in self._weak_senders:
-            # store a cleanup for weakref-able senders
-            try:
-                self._weak_senders[sender_id] = make_ref(
-                    sender, self._make_cleanup_sender(sender_id)
-                )
-            except TypeError:
-                pass
-
-        if "receiver_connected" in self.__dict__ and self.receiver_connected.receivers:
-            try:
-                self.receiver_connected.send(
-                    self, receiver=receiver, sender=sender, weak=weak
-                )
-            except TypeError:
-                # TODO no explanation or test for this
-                self.disconnect(receiver, sender)
-                raise
-
-        return receiver
+        pass
 
     def connect_via(self, sender: t.Any, weak: bool = False) -> c.Callable[[F], F]:
         """Connect the decorated function to be called when the signal is sent
@@ -157,12 +125,7 @@ class Signal:
 
         .. versionadded:: 1.1
         """
-
-        def decorator(fn: F) -> F:
-            self.connect(fn, sender, weak)
-            return fn
-
-        return decorator
+        pass
 
     @contextmanager
     def connected_to(
@@ -181,12 +144,7 @@ class Signal:
 
         .. versionadded:: 1.1
         """
-        self.connect(receiver, sender=sender, weak=False)
-
-        try:
-            yield None
-        finally:
-            self.disconnect(receiver)
+        pass
 
     @contextmanager
     def muted(self) -> c.Generator[None, None, None]:
@@ -194,12 +152,7 @@ class Signal:
         will be called if the signal is sent, until the ``with`` block exits.
         Useful for tests.
         """
-        self.is_muted = True
-
-        try:
-            yield None
-        finally:
-            self.is_muted = False
+        pass
 
     def send(
         self,
@@ -234,23 +187,7 @@ class Signal:
         .. versionchanged:: 1.7
             Added the ``_async_wrapper`` argument.
         """
-        if self.is_muted:
-            return []
-
-        results = []
-
-        for receiver in self.receivers_for(sender):
-            if iscoroutinefunction(receiver):
-                if _async_wrapper is None:
-                    raise RuntimeError("Cannot send to a coroutine function.")
-
-                result = _async_wrapper(receiver)(sender, **kwargs)
-            else:
-                result = receiver(sender, **kwargs)
-
-            results.append((receiver, result))
-
-        return results
+        pass
 
     async def send_async(
         self,
@@ -284,23 +221,7 @@ class Signal:
 
         .. versionadded:: 1.7
         """
-        if self.is_muted:
-            return []
-
-        results = []
-
-        for receiver in self.receivers_for(sender):
-            if not iscoroutinefunction(receiver):
-                if _sync_wrapper is None:
-                    raise RuntimeError("Cannot send to a non-coroutine function.")
-
-                result = await _sync_wrapper(receiver)(sender, **kwargs)
-            else:
-                result = await receiver(sender, **kwargs)
-
-            results.append((receiver, result))
-
-        return results
+        pass
 
     def has_receivers_for(self, sender: t.Any) -> bool:
         """Check if there is at least one receiver that will be called with the
@@ -312,16 +233,7 @@ class Signal:
         :param sender: Check for receivers connected to this sender, in addition
             to those connected to :data:`ANY`.
         """
-        if not self.receivers:
-            return False
-
-        if self._by_sender[ANY_ID]:
-            return True
-
-        if sender is ANY:
-            return False
-
-        return make_id(sender) in self._by_sender
+        pass
 
     def receivers_for(
         self, sender: t.Any
@@ -333,33 +245,7 @@ class Signal:
         :param sender: Yield receivers connected to this sender, in addition
             to those connected to :data:`ANY`.
         """
-        # TODO: test receivers_for(ANY)
-        if not self.receivers:
-            return
-
-        sender_id = make_id(sender)
-
-        if sender_id in self._by_sender:
-            ids = self._by_sender[ANY_ID] | self._by_sender[sender_id]
-        else:
-            ids = self._by_sender[ANY_ID].copy()
-
-        for receiver_id in ids:
-            receiver = self.receivers.get(receiver_id)
-
-            if receiver is None:
-                continue
-
-            if isinstance(receiver, weakref.ref):
-                strong = receiver()
-
-                if strong is None:
-                    self._disconnect(receiver_id, ANY_ID)
-                    continue
-
-                yield strong
-            else:
-                yield receiver
+        pass
 
     def disconnect(self, receiver: c.Callable[..., t.Any], sender: t.Any = ANY) -> None:
         """Disconnect ``receiver`` from being called when the signal is sent by
@@ -369,32 +255,10 @@ class Signal:
         :param sender: Disconnect from only this sender. By default, disconnect
             from all senders.
         """
-        sender_id: c.Hashable
-
-        if sender is ANY:
-            sender_id = ANY_ID
-        else:
-            sender_id = make_id(sender)
-
-        receiver_id = make_id(receiver)
-        self._disconnect(receiver_id, sender_id)
-
-        if (
-            "receiver_disconnected" in self.__dict__
-            and self.receiver_disconnected.receivers
-        ):
-            self.receiver_disconnected.send(self, receiver=receiver, sender=sender)
+        pass
 
     def _disconnect(self, receiver_id: c.Hashable, sender_id: c.Hashable) -> None:
-        if sender_id == ANY_ID:
-            if self._by_receiver.pop(receiver_id, None) is not None:
-                for bucket in self._by_sender.values():
-                    bucket.discard(receiver_id)
-
-            self.receivers.pop(receiver_id, None)
-        else:
-            self._by_sender[sender_id].discard(receiver_id)
-            self._by_receiver[receiver_id].discard(sender_id)
+        pass
 
     def _make_cleanup_receiver(
         self, receiver_id: c.Hashable
@@ -402,14 +266,7 @@ class Signal:
         """Create a callback function to disconnect a weakly referenced
         receiver when it is garbage collected.
         """
-
-        def cleanup(ref: weakref.ref[c.Callable[..., t.Any]]) -> None:
-            # If the interpreter is shutting down, disconnecting can result in a
-            # weird ignored exception. Don't call it in that case.
-            if not sys.is_finalizing():
-                self._disconnect(receiver_id, ANY_ID)
-
-        return cleanup
+        pass
 
     def _make_cleanup_sender(
         self, sender_id: c.Hashable
@@ -417,15 +274,7 @@ class Signal:
         """Create a callback function to disconnect all receivers for a weakly
         referenced sender when it is garbage collected.
         """
-        assert sender_id != ANY_ID
-
-        def cleanup(ref: weakref.ref[t.Any]) -> None:
-            self._weak_senders.pop(sender_id, None)
-
-            for receiver_id in self._by_sender.pop(sender_id, ()):
-                self._by_receiver[receiver_id].discard(sender_id)
-
-        return cleanup
+        pass
 
     def _cleanup_bookkeeping(self) -> None:
         """Prune unused sender/receiver bookkeeping. Not threadsafe.
@@ -448,17 +297,11 @@ class Signal:
         receiver/sender situation that has lead you to this method, that failure
         mode is perhaps not a big deal for you.
         """
-        for mapping in (self._by_sender, self._by_receiver):
-            for ident, bucket in list(mapping.items()):
-                if not bucket:
-                    mapping.pop(ident, None)
+        pass
 
     def _clear_state(self) -> None:
         """Disconnect all receivers and senders. Useful for tests."""
-        self._weak_senders.clear()
-        self.receivers.clear()
-        self._by_sender.clear()
-        self._by_receiver.clear()
+        pass
 
 
 class NamedSignal(Signal):
@@ -490,10 +333,7 @@ class Namespace(dict[str, NamedSignal]):
         :param name: The name of the signal.
         :param doc: The docstring of the signal.
         """
-        if name not in self:
-            self[name] = NamedSignal(name, doc)
-
-        return self[name]
+        pass
 
 
 class _PNamespaceSignal(t.Protocol):
